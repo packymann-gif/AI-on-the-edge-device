@@ -13,6 +13,10 @@
 #include "CImageJpg.h"
 #include "MainFlowControl.h"
 
+#include "driver/gpio.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
 
 static const char *TAG = "TAKEIMAGE";
 
@@ -33,6 +37,13 @@ bool ClassFlowTakeImage::loadParameter()
         LogFile.writeToFile(ESP_LOG_ERROR, TAG, "Invalid config");
         return false;
     }
+
+#if defined(BOARD_FREENOVE_ESP32S3_N16R8)
+    // QUNDIS display wake-up button via isolated PC817 optocoupler on GPIO14
+    gpio_reset_pin(GPIO_SPARE_2);
+    gpio_set_direction(GPIO_SPARE_2, GPIO_MODE_OUTPUT);
+    gpio_set_level(GPIO_SPARE_2, 0);
+#endif
 
     ConfigClass::getInstance()->get()->sectionOperationMode.useDemoImages ? cameraCtrl.enableDemoMode() : cameraCtrl.disableDemoMode();
 
@@ -121,6 +132,14 @@ bool ClassFlowTakeImage::takeImage()
         LogFile.writeToFile(ESP_LOG_ERROR, TAG, "takeImage: imgProcess not initialized");
         return false;
     }
+
+#if defined(BOARD_FREENOVE_ESP32S3_N16R8)
+    // Wake the sleeping QUNDIS meter before taking the image.
+    gpio_set_level(GPIO_SPARE_2, 1);
+    vTaskDelay(pdMS_TO_TICKS(300));
+    gpio_set_level(GPIO_SPARE_2, 0);
+    vTaskDelay(pdMS_TO_TICKS(1200));
+#endif
 
     if (cameraCtrl.captureToBasisImage(flowImageData->imgProcess) != ESP_OK) {
         return false;
